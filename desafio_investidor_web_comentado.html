@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+  DESAFIO DO INVESTIDOR · VERSÃO WEB (arquivo comentado para estudo)
+
+  Este arquivo tem 3 linguagens, cada uma com um papel:
+    HTML = a ESTRUTURA da página (o que existe: título, botões, cartões)
+    CSS  = a APARÊNCIA (cores, tamanhos, espaços)          -> dentro de <style>
+    JS   = o COMPORTAMENTO e a LÓGICA do jogo (JavaScript)  -> dentro de <script>
+
+  A lógica do jogo é a mesma do programa em Python, só escrita em JavaScript.
+  Mapa Python -> JavaScript:
+    taxa_mensal       -> tm()                random.choice -> R()
+    proximo_preco     -> dentro de proxMes() (Math.max = max do Python)
+    atualizar_mercado -> atualizarMercado()
+    jogar_mes         -> telaMes() + vender() / desconto() / manter()
+    tentar_vender     -> vender() e desconto()
+    montar_carteira   -> telaCarteira() + monta()
+    mostrar_relatorio -> telaRelatorio()
+============================================================================ -->
+<html lang="pt-BR"> <!-- lang: idioma da página (ajuda leitores de tela e o navegador) -->
+<head>
+  <meta charset="utf-8"> <!-- permite acentos e "ç" -->
+  <!-- viewport: faz a página se ajustar bem ao tamanho de telas pequenas, como o celular -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Desafio do Investidor — versão web</title> <!-- texto da aba do navegador -->
+
+  <style>
+    /* ============================ CSS ============================
+       Regra de CSS:  seletor { propriedade: valor; }
+       O seletor diz QUEM recebe o estilo (ex.: "button" = todos os botões). */
+
+    /* :root = a página toda. Aqui criamos VARIÁVEIS de cor (começam com --).
+       Para usar: var(--nome). Mudou a variável, muda a cor em todo lugar. */
+    :root {
+      color-scheme: light dark;  /* avisa o navegador que a página tem tema claro e escuro */
+      --bg: #f4f6fa;   /* fundo da página */
+      --card: #fff;    /* fundo dos cartões */
+      --fg: #1b2430;   /* cor do texto */
+      --mut: #5b6675;  /* texto secundário (mais apagado) */
+      --bd: #d6dde8;   /* bordas */
+      --ac: #1f6feb;   /* cor de destaque (botões, linha do gráfico) */
+      --ok: #15803d;   /* verde: ganho */
+      --bad: #b91c1c;  /* vermelho: perda */
+      --wbg: #fff1d6;  /* fundo do alerta de crise */
+      --wfg: #7a4a00;  /* texto do alerta de crise */
+    }
+    /* @media: só vale se a condição for verdadeira. Aqui: se o computador está no modo escuro,
+       trocamos os valores das variáveis. O resto do CSS não precisa mudar. */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141a22; --card: #1f2833; --fg: #e8ecf2; --mut: #9aa7b8; --bd: #33414f;
+        --ac: #6aa6ff; --ok: #4ade80; --bad: #f87171; --wbg: #3a2f12; --wfg: #fbbf24;
+      }
+    }
+
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+    /* main: caixa central. max-width limita a largura; margin: 0 auto centraliza. */
+    main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+
+    /* display:flex = coloca os filhos lado a lado. justify-content: space-between empurra
+       um para cada ponta. flex-wrap deixa quebrar de linha em telas pequenas. */
+    header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    h1 { font-size: 26px; margin: 0; }
+    h2 { font-size: 20px; margin: 0 0 8px; }
+    .mut { color: var(--mut); }  /* ".nome" = seletor de CLASSE: vale para todo elemento com class="mut" */
+    .tag { font-size: 13px; border: 1px solid var(--bd); border-radius: 99px; padding: 2px 10px; color: var(--mut); }
+
+    /* .card: o "cartãozinho" branco. border-radius arredonda os cantos. */
+    .card { background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 16px; margin: 0 0 14px; }
+    .alert { background: var(--wbg); color: var(--wfg); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; font-weight: 600; }
+    .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .num { font-size: 22px; font-weight: 700; }
+    .pos { color: var(--ok); }   /* valores positivos: verde */
+    .neg { color: var(--bad); }  /* valores negativos: vermelho */
+
+    button { font: inherit; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--ac); color: #fff; cursor: pointer; font-weight: 600; }
+    button.s { background: transparent; color: var(--fg); border: 1px solid var(--bd); }  /* botão "secundário" (Manter) */
+    button:disabled { opacity: .45; cursor: default; }  /* :disabled = botão desligado */
+    input[type=text], input[type=number] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bd); background: var(--bg); color: var(--fg); width: 100%; max-width: 200px; }
+    .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+
+    /* display:grid = organiza em colunas. repeat(auto-fit, minmax(150px, 1fr)) significa:
+       "tantas colunas de pelo menos 150px quantas couberem". No celular vira 1 coluna sozinho. */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .grid div { background: var(--bg); border-radius: 10px; padding: 10px; }
+    .grid small { display: block; color: var(--mut); }
+
+    /* O mini-gráfico de linha (SVG) de cada ativo */
+    svg { width: 110px; height: 34px; }
+    polyline { fill: none; stroke: var(--ac); stroke-width: 2; }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <h1>Desafio do Investidor</h1>
+      <span class="tag">protótipo web · mesma lógica do programa em Python</span>
+    </header>
+    <!-- A página tem só ESTE espaço vazio. O JavaScript escreve cada tela aqui dentro
+         (início, carteira, mês, relatório) usando innerHTML. O id serve para o JS achá-lo. -->
+    <div id="app"></div>
+  </main>
+
+  <script>
+  /* ============================ JAVASCRIPT ============================
+     Python -> JavaScript, o básico:
+       const x = 5      cria uma variável que não muda (como as constantes MAIÚSCULAS)
+       let y = 5        cria uma variável que pode mudar
+       function f(a){}  é o def f(a):          { } no lugar da indentação
+       `texto ${x}`     é o f"texto {x}"       (crase: texto com variáveis dentro)
+       a => a * 2       é uma função curta (como lambda)
+       &&  ||  !        são and, or, not          ===  é ==
+       [..].push(x)     é lista.append(x)      objeto { chave: valor } é o dicionário */
+
+  // ---- CONSTANTES (as mesmas do Bloco 1 do Python) ----
+  const SEL = .1375;     // Selic ao ano: 13,75%
+  const INF = .05;       // inflação ao ano: 5%
+  const CAP = 300;       // dinheiro inicial
+  const MAXM = 60;       // meses máximos
+  const MINP = .01;      // preço mínimo
+  const DESC = .1;       // desconto de venda: 10%
+  const DUR = [2, 3, 4]; // duração possível de uma crise (em meses)
+
+  // taxa_mensal: converte taxa anual em mensal (Math.pow(a, b) = a ** b)
+  const tm = a => Math.pow(1 + a, 1 / 12) - 1;
+  // R = random.choice: sorteia um item da lista (Math.random() dá um número de 0 a 1)
+  const R = a => a[Math.floor(Math.random() * a.length)];
+
+  // ---- ATIVOS (o mesmo dicionário do Bloco 2) ----
+  // d = descrição | v = variações | c = chance de venda (de 10)
+  // vc = variações em crise | cc = chance de venda em crise
+  const ATV = {
+    "Tesouro Selic": { d: "Renda fixa. Rende perto da Selic, quase sem surpresas.", v: [tm(SEL)], c: 10, vc: [tm(SEL)], cc: 10 },
+    "Ação grande":   { d: "Empresa grande e muito negociada. Oscila, mas costuma ter comprador.",
+                       v: [-.10, -.04, -.01, .03, .05, .08, .12], c: 9, vc: [-.18, -.12, -.08, -.03, .02, .05], cc: 6 },
+    "Ação pequena":  { d: "Empresa pequena e pouco negociada. Pode disparar ou despencar, e às vezes ninguém compra.",
+                       v: [-.30, -.10, -.10, .05, .10, .10, .40], c: 4, vc: [-.40, -.25, -.15, -.05, .05, .15], cc: 1 }
+  };
+
+  // ---- FUNÇÕES AJUDANTES ----
+  const $ = s => document.querySelector(s);  // $("#app") acha o elemento com id="app"
+  // brl: formata como dinheiro brasileiro (R$ 1.234,56), igual a dinheiro() do Python
+  const brl = n => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  // pct: formata porcentagem com sinal (+1,1%)
+  const pct = n => (n >= 0 ? "+" : "") + n.toFixed(1).replace(".", ",") + "%";
+  const cls = n => n >= 0 ? "pos" : "neg";                 // escolhe a classe CSS verde/vermelha
+  const ultimo = n => G.pr[n][G.pr[n].length - 1];         // último preço do ativo (precos[nome][-1])
+
+  // ---- ESTADO DO JOGO (tudo o que o programa precisa lembrar) ----
+  // G é um dicionário: nome, caixa, cart (carteira), pr (preços), mk (mercado),
+  // vendas, mes, aviso, st (o que foi decidido em cada ativo), tela (qual tela mostrar)
+  let G;
+  function novo() {
+    G = { nome: "", force: false, caixa: CAP, cart: {}, pr: {}, mk: { crise: false, rest: 0, n: 0 },
+          vendas: [], mes: 0, aviso: "", st: {}, msg: {}, ativos: [], snap: {}, tela: "inicio", salvo: false };
+    render();
+  }
+
+  // ======================= LÓGICA DO MERCADO =======================
+  // atualizar_mercado: decide se a crise começa, continua ou termina. Devolve o aviso (texto).
+  function atualizarMercado() {
+    const m = G.mk;
+    if (m.rest > 0) {                       // já existe uma crise em andamento
+      m.rest--;                             // falta um mês a menos
+      if (m.rest == 0) { m.crise = false; return "O mercado se acalmou: a crise terminou."; }
+      return "";
+    }
+    // sem crise: 1 chance em 36 de começar (ou 1 em 1 se "forçar crise" estiver marcado)
+    if (Math.random() < 1 / (G.force ? 1 : 36)) {
+      m.crise = true;
+      m.rest = R(DUR);                      // sorteia a duração: 2, 3 ou 4 meses
+      m.n++;                                // conta mais uma crise
+      return "ALERTA: o mercado entrou em crise! Os preços tendem a cair juntos.";
+    }
+    return "";
+  }
+
+  // proxMes: passa um mês (como o laço while do main). Atualiza o mercado e sorteia os preços.
+  function proxMes() {
+    G.mes++;
+    G.aviso = atualizarMercado();
+    for (const n in G.pr) {                 // for...in percorre as chaves do dicionário (cada ativo)
+      const a = ATV[n];
+      const variacoes = G.mk.crise ? a.vc : a.v;                    // em crise usa as variações de crise
+      // proximo_preco: preço * (1 + variação sorteada), nunca abaixo do mínimo
+      G.pr[n].push(Math.max(ultimo(n) * (1 + R(variacoes)), MINP));
+    }
+    // "foto" do que o jogador tem neste mês (para mostrar os cartões mesmo depois de vender)
+    G.ativos = Object.keys(G.cart).filter(n => G.cart[n].un > 0);
+    G.snap = {};
+    G.ativos.forEach(n => G.snap[n] = { un: G.cart[n].un, inv: G.cart[n].inv });
+    G.st = {}; G.msg = {};
+    G.tela = "mes";
+    render();                               // desenha a tela de novo
+  }
+
+  // ======================= AÇÕES DO JOGADOR (chamadas pelos botões) =======================
+  function comeca() {                       // botão "Começar"
+    G.nome = $("#nome").value.trim() || "Jogador";
+    G.force = $("#force").checked;
+    for (const n in ATV) G.pr[n] = [100];   // todo ativo começa custando R$ 100
+    G.tela = "carteira";
+    render();
+  }
+
+  function dinheiroTotal() {                // soma o que foi digitado nos 3 campos
+    let t = 0;
+    for (const n in ATV) t += +$(`[data-a="${n}"]`).value || 0;   // o "+" converte texto em número
+    return t;
+  }
+  function checa() {                        // roda a cada tecla digitada nos campos de valor
+    const t = dinheiroTotal();
+    $("#rest").textContent = brl(CAP - t);                // mostra quanto sobra
+    $("#ok").disabled = t <= 0 || t > CAP;                // desliga o botão se o total for inválido
+  }
+  function monta() {                        // montar_carteira
+    let caixa = CAP;
+    for (const n in ATV) {
+      const v = Math.min(Math.max(+$(`[data-a="${n}"]`).value || 0, 0), caixa);  // limita entre 0 e o caixa
+      if (v > 0) { G.cart[n] = { un: v / 100, inv: v }; caixa -= v; }            // unidades = valor / preço inicial (100)
+    }
+    G.caixa = caixa;
+    proxMes();                              // começa o mês 1
+  }
+
+  // tentar_vender, parte 1: sorteia se aparece comprador
+  function vender(n) {
+    const p = G.cart[n], valor = p.un * ultimo(n);
+    const chance = G.mk.crise ? ATV[n].cc : ATV[n].c;     // chance de crise ou normal
+    if (Math.random() < chance / 10) {                    // equivale a apareceu_comprador(chance)
+      G.caixa += valor;
+      G.vendas.push({ n, mes: G.mes, rec: valor, un: p.un });   // guarda a venda para o relatório
+      p.un = 0;                                           // zera as unidades: vendeu
+      G.st[n] = "vendido";
+      G.msg[n] = "Vendido! Apareceu comprador. Você recebeu " + brl(valor) + ".";
+    } else {
+      G.st[n] = "sem";                                    // sem comprador: vai oferecer o desconto
+      G.msg[n] = "Ninguém quis comprar pelo preço de mercado neste mês.";
+    }
+    render();
+  }
+  // tentar_vender, parte 2: o jogador aceita ou não o desconto
+  function desconto(n, aceita) {
+    const p = G.cart[n], valor = p.un * ultimo(n);
+    if (aceita) {
+      const rec = valor * (1 - DESC);                     // valor com 10% de desconto
+      G.caixa += rec;
+      G.vendas.push({ n, mes: G.mes, rec: rec, un: p.un });
+      p.un = 0;
+      G.st[n] = "vendido";
+      G.msg[n] = "Vendido com desconto. Você recebeu " + brl(rec) + ".";
+    } else {
+      G.st[n] = "recusou";                                // manteve (o equivalente a devolver None)
+      G.msg[n] = "Você manteve a posição. Pode tentar de novo no próximo mês.";
+    }
+    render();
+  }
+  function manter(n) { G.st[n] = "mantido"; G.msg[n] = "Mantido."; render(); }
+
+  // patrimonio_final: caixa + valor de cada investimento que ainda existe
+  function total() {
+    let t = G.caixa;
+    for (const n in G.cart) t += G.cart[n].un * ultimo(n);
+    return t;
+  }
+
+  // ======================= DESENHO DAS TELAS =======================
+  // spark: o mini-gráfico. Cria um SVG com uma linha (polyline) pelos preços de cada mês.
+  function spark(n) {
+    const a = G.pr[n], mx = Math.max(...a), mn = Math.min(...a), w = 110, h = 34;
+    const pontos = a.map((x, i) => {
+      const px = a.length > 1 ? i * w / (a.length - 1) : 0;               // posição horizontal
+      const py = mx == mn ? h / 2 : h - 2 - (x - mn) / (mx - mn) * (h - 4); // posição vertical
+      return px.toFixed(1) + "," + py.toFixed(1);
+    }).join(" ");
+    return `<svg viewBox="0 0 110 34"><polyline points="${pontos}"/></svg>`;
+  }
+
+  // render: escolhe qual tela desenhar, conforme G.tela
+  function render() {
+    if (G.tela == "inicio") telaInicio();
+    else if (G.tela == "carteira") telaCarteira();
+    else if (G.tela == "mes") telaMes();
+    else telaRelatorio();
+  }
+
+  // innerHTML escreve HTML dentro do #app. As crases (`...`) permitem texto em várias linhas.
+  function telaInicio() {
+    $("#app").innerHTML = `
+      <div class="card">
+        <h2>Bem-vindo!</h2>
+        <p>Você tem ${brl(CAP)} fictícios para investir. Você decide quando encerrar a partida.</p>
+        <p class="mut">Simulação educativa: não é recomendação de investimento.</p>
+        <p>Qual é o seu nome?<br><input type="text" id="nome" maxlength="30"></p>
+        <p><label><input type="checkbox" id="force"> Forçar crise no mês 1 (modo demonstração, como o desafio_crise.py)</label></p>
+        <button onclick="comeca()">Começar</button>   <!-- onclick: roda a função comeca() ao clicar -->
+      </div>`;
+  }
+
+  function telaCarteira() {
+    const campos = Object.keys(ATV).map(n => `
+      <div class="card"><div class="row">
+        <div><b>${n}</b><br><span class="mut">${ATV[n].d}</span></div>
+        <div>R$ <input type="number" min="0" max="${CAP}" step="10" value="100" data-a="${n}" oninput="checa()"></div>
+      </div></div>`).join("");               // .map cria um bloco por ativo; .join junta tudo
+    $("#app").innerHTML = `
+      <div class="card"><h2>Monte sua carteira</h2>
+        <p class="row"><span>Você tem ${brl(CAP)}. O que não for investido fica parado em caixa.</span><span>Sobra: <b id="rest"></b></span></p>
+      </div>` + campos + `<button id="ok" onclick="monta()">Montar carteira e começar</button>`;
+    checa();                                 // já calcula o "Sobra" e liga/desliga o botão
+  }
+
+  // telaMes: o jogar_mes. Um cartão por ativo, com os botões Vender e Manter.
+  function telaMes() {
+    let h = `<div class="row"><h2>Mês ${G.mes}</h2><span class="mut">Caixa: <b>${brl(G.caixa)}</b></span></div>`;
+    if (G.aviso) h += `<div class="alert">${G.aviso}</div>`;
+    else if (G.mk.crise) h += `<div class="alert">Mercado: EM CRISE (preços caindo e poucos compradores)</div>`;
+
+    for (const n of G.ativos) {
+      const sn = G.snap[n], s = G.st[n], hist = G.pr[n];
+      const valor = sn.un * ultimo(n);                    // quanto vale hoje
+      const anterior = sn.un * hist[hist.length - 2];     // quanto valia no mês passado ([-2])
+      const varMes = valor - anterior;                    // variação neste mês
+      const acum = valor - sn.inv;                        // resultado acumulado desde a compra
+      h += `<div class="card">
+        <div class="row"><div><b>${n}</b><br><span class="num">${brl(valor)}</span></div>${spark(n)}</div>
+        <div class="grid" style="margin-top:10px">
+          <div><small>Variação neste mês</small><b class="${cls(varMes)}">${brl(varMes)} (${pct(varMes / anterior * 100)})</b></div>
+          <div><small>Resultado acumulado</small><b class="${cls(acum)}">${brl(acum)} (${pct(acum / sn.inv * 100)})</b></div>
+        </div>`;
+      if (G.msg[n]) h += `<p style="margin:10px 0 0"><b>${G.msg[n]}</b></p>`;
+      if (!s) h += `<div class="btns"><button onclick="vender('${n}')">Vender</button><button class="s" onclick="manter('${n}')">Manter</button></div>`;
+      if (s == "sem") h += `<div class="btns"><button onclick="desconto('${n}',true)">Aceitar vender com ${DESC * 100}% de desconto (${brl(valor * (1 - DESC))})</button><button class="s" onclick="desconto('${n}',false)">Manter</button></div>`;
+      h += `</div>`;
+    }
+
+    // Quando todas as decisões do mês foram tomadas, aparece "continuar ou encerrar"
+    const pendente = G.ativos.some(n => G.cart[n].un > 0 && !["mantido", "recusou"].includes(G.st[n]));
+    if (!pendente) {
+      const resta = Object.values(G.cart).some(p => p.un > 0);   // tem_posicao
+      const texto = !resta ? "Você não tem mais investimentos."
+                  : G.mes >= MAXM ? `Chegamos ao limite de ${MAXM} meses desta simulação.`
+                  : "Fim das decisões deste mês.";
+      const botoes = (resta && G.mes < MAXM)
+        ? `<button onclick="proxMes()">Continuar para o mês ${G.mes + 1}</button><button class="s" onclick="G.tela='rel';render()">Encerrar e ver o relatório</button>`
+        : `<button onclick="G.tela='rel';render()">Ver o relatório</button>`;
+      h += `<div class="card"><p>${texto}</p><div class="btns">${botoes}</div></div>`;
+    }
+    $("#app").innerHTML = h;
+  }
+
+  // telaRelatorio: o mostrar_relatorio + o ranking
+  function telaRelatorio() {
+    const final = total();
+    const inflacao = Math.pow(1 + tm(INF), G.mes);        // inflação acumulada nos meses jogados
+    const selic = Math.pow(1 + tm(SEL), G.mes);           // Selic acumulada nos meses jogados
+    const parado = CAP / inflacao;                        // poder de compra do dinheiro parado
+    const soTesouro = CAP * selic;                        // quanto teria só no Tesouro Selic
+    const finalReal = final / inflacao;                   // resultado em poder de compra de hoje
+
+    // Ranking: localStorage guarda dados no navegador. try/catch evita erro se ele estiver bloqueado.
+    let rk = [];
+    try {
+      rk = JSON.parse(localStorage.getItem("rk_investidor") || "[]");
+      if (!G.salvo) { rk.push({ n: G.nome, p: final, d: new Date().toLocaleDateString("pt-BR") }); localStorage.setItem("rk_investidor", JSON.stringify(rk)); }
+    } catch (e) { if (!G.salvo) rk.push({ n: G.nome, p: final, d: "" }); }
+    G.salvo = true;                                        // salva só uma vez por partida
+    rk.sort((a, b) => b.p - a.p);                          // ordena do maior para o menor
+
+    // "E se você tivesse mantido?": compara o que recebeu com o que valeria mantendo
+    const eSe = G.vendas.map(v => {
+      const mantido = v.un * ultimo(v.n), dif = mantido - v.rec;
+      return `<p>${v.n}, vendido no mês ${v.mes} por ${brl(v.rec)}: mantendo teria ${brl(mantido)} (${brl(dif)}). ${dif > 0 ? "Vendeu cedo demais." : "Boa venda!"}</p>`;
+    }).join("");
+
+    $("#app").innerHTML = `
+      <div class="card"><h2>Resultado final</h2>
+        <div class="grid">
+          <div><small>A partida durou</small><b>${G.mes} mês(es)</b></div>
+          <div><small>Crises no mercado</small><b>${G.mk.n}</b></div>
+          <div><small>Você começou com</small><b>${brl(CAP)}</b></div>
+          <div><small>Você terminou com</small><b>${brl(final)}</b></div>
+        </div>
+        <p>Isso em poder de compra de hoje: <b>${brl(finalReal)}</b></p>
+      </div>
+      <div class="card"><h2>Comparações</h2>
+        <p>Dinheiro parado (sem render): ${brl(CAP)}, mas só compra o equivalente a ${brl(parado)} de hoje.<br>Só Tesouro Selic: ${brl(soTesouro)}</p>
+        <p><b>${final > soTesouro ? "Você superou o Tesouro Selic. Mas lembre: você correu mais risco para isso." : "O Tesouro Selic teria rendido mais, com bem menos risco."}</b></p>
+        ${G.mk.n > 0 ? "<p>Houve crise: os preços caem juntos e fica mais difícil achar comprador. Vender na hora certa é bem mais difícil do que parece.</p>" : ""}
+      </div>
+      ${G.vendas.length ? `<div class="card"><h2>E se você tivesse mantido?</h2>${eSe}<p class="mut">Ninguém acerta sempre: o objetivo é decidir com informação, não com sorte.</p></div>` : ""}
+      <div class="card"><h2>Melhores investidores</h2>
+        ${rk.slice(0, 3).map((x, i) => `<p>${i + 1}º ${x.n}: <b>${brl(x.p)}</b> <span class="mut">${x.d}</span></p>`).join("")}
+      </div>
+      <button onclick="novo()">Jogar de novo</button>`;
+  }
+
+  novo();   // PRIMEIRA LINHA QUE RODA: cria o estado e desenha a tela inicial
+  </script>
+</body>
+</html>
